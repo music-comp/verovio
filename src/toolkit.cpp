@@ -10,6 +10,7 @@
 //----------------------------------------------------------------------------
 
 #include <cassert>
+#include <fstream>
 #include <locale>
 #include <regex>
 
@@ -62,6 +63,23 @@ const char *ZIP_SIGNATURE = "\x50\x4B\x03\x04";
 //----------------------------------------------------------------------------
 // Toolkit
 //----------------------------------------------------------------------------
+
+static bool FinishOutputFile(std::ofstream &file, bool written)
+{
+    file.flush();
+    const bool flushed = static_cast<bool>(file);
+    file.close();
+    return written && flushed && !file.fail();
+}
+
+static bool WriteOutputFile(const std::string &filename, const std::string &output)
+{
+    if (output.empty()) return false;
+    std::ofstream file(filename);
+    if (!file.is_open()) return false;
+    file << output;
+    return FinishOutputFile(file, static_cast<bool>(file));
+}
 
 char *Toolkit::m_humdrumBuffer = NULL;
 
@@ -1155,21 +1173,12 @@ std::string Toolkit::ValidatePAE(const std::string &data)
 
 bool Toolkit::SaveFile(const std::string &filename, const std::string &jsonOptions)
 {
-    std::string output = this->GetMEI(jsonOptions);
-    if (output.empty()) {
-        return false;
-    }
-
-    std::ofstream outfile;
-    outfile.open(filename.c_str());
-
-    if (!outfile.is_open()) {
+    const std::string output = this->GetMEI(jsonOptions);
+    if (output.empty()) return false;
+    if (!WriteOutputFile(filename, output)) {
         LogError("Unable to write MEI to {}", filename);
         return false;
     }
-
-    outfile << output;
-    outfile.close();
     return true;
 }
 
@@ -1896,20 +1905,14 @@ void Toolkit::EnsureFontLayout()
 bool Toolkit::RenderToSVGFile(const std::string &filename, int pageNo)
 {
     this->ResetLogBuffer();
-
-    std::string output = this->RenderToSVG(pageNo, true);
-
-    std::ofstream outfile;
-    outfile.open(filename.c_str());
-
-    if (!outfile.is_open()) {
-        // add message?
+    this->EnsureFontLayout();
+    if (pageNo < 1 || pageNo > this->GetPageCount()) {
+        LogWarning("Page {} does not exist", pageNo);
         return false;
     }
 
-    outfile << output;
-    outfile.close();
-    return true;
+    const std::string output = this->RenderToSVG(pageNo, true);
+    return WriteOutputFile(filename, output);
 }
 
 std::string Toolkit::GetHumdrum()
@@ -1919,17 +1922,9 @@ std::string Toolkit::GetHumdrum()
 
 bool Toolkit::GetHumdrumFile(const std::string &filename)
 {
-    std::ofstream output;
-    output.open(filename.c_str());
-
-    if (!output.is_open()) {
-        // add message?
-        return false;
-    }
-
-    this->GetHumdrum(output);
-    output.close();
-    return true;
+    const char *output = this->GetHumdrumBuffer();
+    if (!m_humdrumBuffer) return false;
+    return WriteOutputFile(filename, output);
 }
 
 void Toolkit::GetHumdrum(std::ostream &output)
@@ -1999,17 +1994,8 @@ std::string Toolkit::RenderToPAE()
 
 bool Toolkit::RenderToPAEFile(const std::string &filename)
 {
-    this->ResetLogBuffer();
-
-    std::string outputString = this->RenderToPAE();
-
-    std::ofstream output(filename.c_str());
-    if (!output.is_open()) {
-        return false;
-    }
-    output << outputString;
-
-    return true;
+    const std::string output = this->RenderToPAE();
+    return WriteOutputFile(filename, output);
 }
 
 std::string Toolkit::RenderToMIDIJson()
@@ -2150,48 +2136,29 @@ bool Toolkit::RenderToMIDIFile(const std::string &filename)
     MIDIBuilder builder(MIDIBuilder::Format::Midi);
     assert(m_midiDoc);
     builder.Build(*m_midiDoc);
-    builder.Write(filename);
 
-    return true;
+    std::ofstream file(filename, std::ios::binary);
+    if (!file.is_open()) return false;
+    const bool written = builder.Write(file);
+    return FinishOutputFile(file, written);
 }
 
 bool Toolkit::RenderToMIDIJsonFile(const std::string &filename)
 {
-    std::string outputString = this->RenderToMIDIJson();
-
-    std::ofstream output(filename.c_str());
-    if (!output.is_open()) {
-        return false;
-    }
-    output << outputString;
-
-    return true;
+    const std::string output = this->RenderToMIDIJson();
+    return WriteOutputFile(filename, output);
 }
 
 bool Toolkit::RenderToTimemapFile(const std::string &filename, const std::string &jsonOptions)
 {
-    std::string outputString = this->RenderToTimemap(jsonOptions);
-
-    std::ofstream output(filename.c_str());
-    if (!output.is_open()) {
-        return false;
-    }
-    output << outputString;
-
-    return true;
+    const std::string output = this->RenderToTimemap(jsonOptions);
+    return WriteOutputFile(filename, output);
 }
 
 bool Toolkit::RenderToExpansionMapFile(const std::string &filename)
 {
-    std::string outputString = this->RenderToExpansionMap();
-
-    std::ofstream output(filename.c_str());
-    if (!output.is_open()) {
-        return false;
-    }
-    output << outputString;
-
-    return true;
+    const std::string output = this->RenderToExpansionMap();
+    return WriteOutputFile(filename, output);
 }
 
 int Toolkit::GetPageCount()
