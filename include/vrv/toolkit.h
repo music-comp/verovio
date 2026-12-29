@@ -981,11 +981,8 @@ private:
     RuntimeClock *m_runtimeClock;
 #endif
 
-    //----------------//
-    // Static members //
-    //----------------//
-
-    static char *m_humdrumBuffer;
+    /** Humdrum conversion buffer owned by this Toolkit. */
+    char *m_humdrumBuffer;
 };
 
 } // namespace vrv
