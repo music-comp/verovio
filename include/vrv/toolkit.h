@@ -880,6 +880,12 @@ protected:
     void ResetLogBuffer();
 
     /**
+     * Return whether this Toolkit captures std::cerr around external code.
+     * Overrides must keep the policy stable for the lifetime of the instance.
+     */
+    virtual bool ShouldCaptureStdErr() const noexcept;
+
+    /**
      * Start capturing std::cerr from an external codebase for redirection to vrv::logBuffer.
      * Only one capture should be active at a given time.  Finish by calling LogRedirectStop.
      */

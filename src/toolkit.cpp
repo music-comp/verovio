@@ -1686,8 +1686,14 @@ void Toolkit::ResetLogBuffer()
     logBuffer.clear();
 }
 
+bool Toolkit::ShouldCaptureStdErr() const noexcept
+{
+    return true;
+}
+
 void Toolkit::LogRedirectStart()
 {
+    if (!this->ShouldCaptureStdErr()) return;
     if (m_cerrOriginalBuf) {
         vrv::LogError("In Toolkit::LogRedirectStart: Only one log redirect can be active at a time.");
         return;
@@ -1704,6 +1710,7 @@ void Toolkit::LogRedirectStart()
 
 void Toolkit::LogRedirectStop()
 {
+    if (!this->ShouldCaptureStdErr()) return;
     if (!m_cerrCaptured.str().empty()) {
         vrv::LogWarning("{}", m_cerrCaptured.str());
         m_cerrCaptured.str("");
