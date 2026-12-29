@@ -2276,7 +2276,9 @@ std::string Toolkit::GetTimesForElement(const std::string &xmlId)
     this->SetMidiDoc();
     this->ResetLogBuffer();
 
-    Object *element = m_doc.FindDescendantByID(xmlId);
+    assert(m_midiDoc);
+    // Timing is calculated on the MIDI document, which may be an expanded copy.
+    Object *element = m_midiDoc->FindDescendantByID(xmlId);
     nlohmann::json o = nlohmann::json::object();
 
     if (!element) {
@@ -2291,7 +2293,6 @@ std::string Toolkit::GetTimesForElement(const std::string &xmlId)
     nlohmann::json realTimeOnsetMilliseconds = nlohmann::json::array();
     nlohmann::json realTimeOffsetMilliseconds = nlohmann::json::array();
 
-    assert(m_midiDoc);
     if (!m_midiDoc->HasTimemap()) {
         // generate MIDI timemap before progressing
         m_midiDoc->CalculateTimemap();
