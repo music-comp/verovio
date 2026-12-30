@@ -107715,6 +107715,22 @@ void Tool_mei2hum::parseStaffDef(xml_node staffDef, HumNum starttime) {
 
 
 
+// Convert a metronome mark to quarter notes per minute, as in Tempo::CalcTempo.
+static double getMetronomeTempo(xml_node element) {
+	xml_attribute mm = element.attribute("mm");
+	if (!mm) return 0.0;
+	xml_attribute unit = element.attribute("mm.unit");
+	xml_attribute dots = element.attribute("mm.dots");
+	string recip = unit ? unit.value() : "4";
+	int dcount = dots.as_int();
+	for (int i=0; i<dcount; i++) {
+		recip += '.';
+	}
+	return mm.as_double() * Convert::recipToDuration(recip).getFloat();
+}
+
+
+
 //////////////////////////////
 //
 // Tool_mei2hum::fillWithStaffDefAttributes --
@@ -107902,6 +107918,14 @@ void Tool_mei2hum::fillWithStaffDefAttributes(mei_staffDef& staffinfo, xml_node 
 				case 6: staffinfo.keysig = "*k[b-e-a-d-g-c-]";   break;
 				case 7: staffinfo.keysig = "*k[b-e-a-d-g-c-f-]"; break;
 			}
+		}
+	}
+	if (midibpm.empty()) {
+		double tempo = getMetronomeTempo(element);
+		if (tempo > 0.0) {
+			stringstream value;
+			value << tempo;
+			midibpm = value.str();
 		}
 	}
 	if (!midibpm.empty()) {
@@ -111353,21 +111377,8 @@ void Tool_mei2hum::parseTempo(xml_node tempo, HumNum starttime) {
 	}
 
 	if (!found) {
-		xml_attribute mm     = tempo.attribute("mm");
-		xml_attribute mmunit = tempo.attribute("mm.unit");
-		xml_attribute mmdots = tempo.attribute("mm.dots");
-		value = mm.as_double();
-		// Tempo::CalcTempo defaults an absent metronome unit to a quarter.
-		string recip = mmunit ? mmunit.value() : "4";
-		int dcount = mmdots.as_int();
-		for (int i=0; i<dcount; i++) {
-			recip += '.';
-		}
-		HumNum duration = Convert::recipToDuration(recip);
-		value *= duration.getFloat();
-		if (value > 0.0) {
-			found = true;
-		}
+		value = getMetronomeTempo(tempo);
+		if (value > 0.0) found = true;
 	}
 
 	if (!found) {
