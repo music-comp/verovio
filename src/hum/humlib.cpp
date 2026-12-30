@@ -11736,16 +11736,16 @@ ostream& operator<<(ostream& output, GridStaff* staff) {
 	}
 	for (int t=0; t<(int)staff->size(); t++) {
 		GridVoice* gt = staff->at(t);
-		cout << "(v" << t << ":)";
+		output << "(v" << t << ":)";
 		if (gt == NULL) {
-			cout << "{gt:n}";
+			output << "{gt:n}";
 			continue;
 		} else {
 			HTp token = gt->getToken();
 			if (token == NULL) {
-				cout << "{n}";
+				output << "{n}";
 			} else {
-				cout << " \"" << *token << "\" ";
+				output << " \"" << *token << "\" ";
 			}
 		}
 	}
@@ -106742,8 +106742,9 @@ void Tool_kernview::processFile(HumdrumFile& infile) {
 
 
 
-// #define QUARTER_CONVERT * 4
-#define QUARTER_CONVERT
+// MEI durations are whole-note fractions. HumGrid timestamps and
+// durations are measured in quarter notes.
+#define QUARTER_CONVERT * 4
 
 #define ELEMENT_DEBUG_STATEMENT(X)
 //#define ELEMENT_DEBUG_STATEMENT(X)  cerr << #X << endl;
