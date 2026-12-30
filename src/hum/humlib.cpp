@@ -50540,12 +50540,10 @@ bool MxmlEvent::isInvisible(void) {
 
 int MxmlEvent::getStaffIndex(void) const {
 	if (m_staff > 0) {
-		vector<pair<int, int>> mapping = getOwner()->getOwner()->getVoiceMapping();
-		if (getVoiceNumber() < (int)mapping.size()) {
-			const auto& [mappingStaffIndex, mappingVoiceIndex] = mapping[getVoiceNumber()];
-			if (m_staff - 1 != mappingStaffIndex) {
-				return mappingStaffIndex;
-			}
+		// A voice may be absent or unmapped. Keep the event's staff in that case.
+		int staffindex = m_owner ? m_owner->getStaffIndex(getVoiceNumber()) : -1;
+		if (staffindex >= 0) {
+			return staffindex;
 		}
 		return m_staff - 1;
 	}
@@ -50572,11 +50570,10 @@ int MxmlEvent::getStaffIndex(void) const {
 //
 
 int MxmlEvent::getCrossStaffOffset(void) const {
-	if (m_staff > 0) {
-		vector<pair<int, int>> mapping = getOwner()->getOwner()->getVoiceMapping();
-		if (getVoiceNumber() < (int)mapping.size()) {
-			const auto& [mappingStaffIndex, mappingVoiceIndex] = mapping[getVoiceNumber()];
-			return m_staff - 1 - mappingStaffIndex;
+	if ((m_staff > 0) && m_owner) {
+		int staffindex = m_owner->getStaffIndex(getVoiceNumber());
+		if (staffindex >= 0) {
+			return m_staff - 1 - staffindex;
 		}
 	}
 	return 0;
