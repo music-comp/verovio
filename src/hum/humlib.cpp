@@ -111334,7 +111334,9 @@ void Tool_mei2hum::parseTempo(xml_node tempo, HumNum starttime) {
 	bool found = false;
 	double value = 0.0;
 
-	xml_attribute bpm = tempo.attribute("bpm");
+	// Match Verovio's MIDI tempo precedence before interpreting metronome marks.
+	xml_attribute bpm = tempo.attribute("midi.bpm");
+	if (!bpm) bpm = tempo.attribute("bpm");
 	if (bpm) {
 		value = bpm.as_double();
 		if (value > 0.0) {
@@ -111355,7 +111357,8 @@ void Tool_mei2hum::parseTempo(xml_node tempo, HumNum starttime) {
 		xml_attribute mmunit = tempo.attribute("mm.unit");
 		xml_attribute mmdots = tempo.attribute("mm.dots");
 		value = mm.as_double();
-		string recip = mmunit.value();
+		// Tempo::CalcTempo defaults an absent metronome unit to a quarter.
+		string recip = mmunit ? mmunit.value() : "4";
 		int dcount = mmdots.as_int();
 		for (int i=0; i<dcount; i++) {
 			recip += '.';
@@ -111406,7 +111409,8 @@ void Tool_mei2hum::parseTempo(xml_node tempo, HumNum starttime) {
 
 	// insert tempo
 	GridMeasure* gm = m_outdata.back();
-	GridSlice* gs = new GridSlice(gm, starttime, SliceType::Tempos, m_maxStaffInFile);
+	HumNum timestamp = starttime QUARTER_CONVERT;
+	GridSlice* gs = new GridSlice(gm, timestamp, SliceType::Tempos, m_maxStaffInFile);
 	stringstream stok;
 	stok << "*MM" << value;
 	string token = stok.str();
@@ -111418,7 +111422,7 @@ void Tool_mei2hum::parseTempo(xml_node tempo, HumNum starttime) {
 	// insert after time signature at same timestamp if possible
 	bool inserted = false;
 	for (auto it = gm->begin(); it != gm->end(); it++) {
-		if ((*it)->getTimestamp() > starttime) {
+		if ((*it)->getTimestamp() > timestamp) {
 			gm->insert(it, gs);
 			inserted = true;
 			break;
@@ -111427,7 +111431,7 @@ void Tool_mei2hum::parseTempo(xml_node tempo, HumNum starttime) {
 			gm->insert(it, gs);
 			inserted = true;
 			break;
-		} else if (((*it)->getTimestamp() == starttime) && ((*it)->isNoteSlice()
+		} else if (((*it)->getTimestamp() == timestamp) && ((*it)->isNoteSlice()
 				|| (*it)->isGraceSlice())) {
 			gm->insert(it, gs);
 			inserted = true;
