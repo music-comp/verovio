@@ -63,6 +63,8 @@ PAEOutput::~PAEOutput() {}
 
 std::string PAEOutput::Export()
 {
+    m_valid = true;
+    m_hasInitialClef = false;
     m_docScoreDef = true;
     m_mensural = false;
     m_skip = false;
@@ -72,14 +74,23 @@ std::string PAEOutput::Export()
     m_currentDur = -1;
     m_currentDots = -1;
     m_grace = false;
+    m_currentMeasure = NULL;
 
-    m_doc->GetFirstScoreDef()->SaveObject(this);
+    ScoreDef *scoreDef = m_doc->GetFirstScoreDef();
+    if (!scoreDef) return "";
+    scoreDef->SaveObject(this);
 
     m_docScoreDef = false;
 
     m_doc->SaveObject(this);
 
-    return m_streamStringOutput.str();
+    // PAE needs an initial clef. Do not silently invent one for a score
+    // whose encoded pitch context does not provide it.
+    if (!m_valid || !m_hasInitialClef) {
+        LogError("Export to PAE requires a supported initial clef.");
+        return "";
+    }
+    return m_streamStringOutput.str() + "\n";
 }
 
 bool PAEOutput::WriteObject(Object *object)
@@ -186,8 +197,6 @@ void PAEOutput::WriteMdiv(Mdiv *mdiv)
 void PAEOutput::WriteMdivEnd(Mdiv *mdiv)
 {
     assert(mdiv);
-
-    m_streamStringOutput << "\n";
 }
 
 void PAEOutput::WriteScoreDef(ScoreDef *scoreDef) {}
@@ -322,8 +331,20 @@ void PAEOutput::WriteClef(Clef *clef)
     std::string outStart = (m_docScoreDef) ? "@clef:" : " %";
     std::string outEnd = (m_docScoreDef) ? "\n" : " ";
 
+    // GetLine() is a numeric char. PAE encodes the line as one decimal digit.
+    const int line = clef->GetLine();
+    if (!clef->HasLine() || line < 1 || line > 9) {
+        m_valid = false;
+        return;
+    }
+
     std::string shape;
-    if ((clef->GetShape() == CLEFSHAPE_G) && (clef->GetDis() == OCTAVE_DIS_8)) {
+    if (clef->HasDis()) {
+        if (clef->GetShape() != CLEFSHAPE_G || clef->GetDis() != OCTAVE_DIS_8
+            || clef->GetDisPlace() != STAFFREL_basic_below) {
+            m_valid = false;
+            return;
+        }
         shape = "g";
     }
     else {
@@ -331,11 +352,11 @@ void PAEOutput::WriteClef(Clef *clef)
             case (CLEFSHAPE_C): shape = "C"; break;
             case (CLEFSHAPE_F): shape = "F"; break;
             case (CLEFSHAPE_G): shape = "G"; break;
-            default: shape = "G";
+            default: m_valid = false; return;
         }
     }
+    if (m_docScoreDef) m_hasInitialClef = true;
     std::string sign = (m_mensural) ? "+" : "-";
-    std::string line = StringFormat("{}", clef->GetLine());
 
     m_streamStringOutput << outStart << shape << sign << line << outEnd;
 }

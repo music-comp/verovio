@@ -179,6 +179,8 @@ public:
     //
 private:
     std::ostringstream m_streamStringOutput;
+    bool m_valid; // The score can be represented by the PAE exporter
+    bool m_hasInitialClef;
     bool m_docScoreDef; // Indicates that we are writing the document scoreDef
     bool m_mensural; // Indicates that the incipit is mensural (initial staffDef)
     bool m_skip; // Processing a staff or a layer to skip
