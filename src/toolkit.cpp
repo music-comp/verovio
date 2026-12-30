@@ -10,9 +10,11 @@
 //----------------------------------------------------------------------------
 
 #include <cassert>
+#include <cctype>
 #include <fstream>
 #include <locale>
 #include <regex>
+#include <string_view>
 
 //----------------------------------------------------------------------------
 
@@ -53,6 +55,7 @@
 
 #include "crc.h"
 #include "json.hpp"
+#include "pugixml.hpp"
 
 namespace vrv {
 
@@ -223,8 +226,9 @@ bool Toolkit::SetInputFrom(std::string const &inputFrom)
     return m_options->SetInputFrom(inputFrom);
 }
 
-FileFormat Toolkit::IdentifyInputFrom(const std::string &data)
+static FileFormat IdentifyInputFromData(std::string_view data, bool &identified)
 {
+    identified = true;
 #ifdef MUSICXML_DEFAULT_HUMDRUM
     FileFormat musicxmlDefault = MUSICXMLHUM;
 #else
@@ -237,23 +241,29 @@ FileFormat Toolkit::IdentifyInputFrom(const std::string &data)
     if (data[0] == 0) {
         return UNKNOWN;
     }
-    std::string excerpt = data.substr(0, 2000);
+    std::string excerpt(data.substr(0, 2000));
     std::string::size_type found = excerpt.find("Group memberships:");
-    if (found != std::string::npos) {
+    if (data[0] != '<' && found != std::string::npos) {
         // MuseData may contain '@' as first character, so needs
         // to be checked before PAE identification.
+        identified = false;
         return MUSEDATAHUM;
     }
     if (data[0] == '@' || data[0] == '{') {
+        identified = false;
         return PAE;
     }
     if (data[0] == '*' || data[0] == '!') {
+        identified = data.size() > 1 && data[0] == '*' && data[1] == '*';
         return HUMDRUM;
     }
     if (data[0] == 'X') {
+        identified = data.size() > 1 && data[1] == ':';
         return ABC;
     }
     if (data[0] == '%' && data.size() > 1) {
+        // Percent-prefixed lines are shared by several input formats.
+        identified = false;
         return (data[1] == 'a') ? ABC : PAE;
     }
     if ((unsigned char)data[0] == 0xff || (unsigned char)data[0] == 0xfe) {
@@ -262,39 +272,35 @@ FileFormat Toolkit::IdentifyInputFrom(const std::string &data)
         return UNKNOWN;
     }
     const int searchLimit = 600;
-    std::string initial = data.substr(0, searchLimit);
+    std::string initial(data.substr(0, searchLimit));
     if (data[0] == '<') {
-        // <mei> == root node for standard organization of MEI data
-        // <pages> == root node for pages organization of MEI data
-        // <score-partwise> == root node for part-wise organization of MusicXML data
-        // <score-timewise> == root node for time-wise organization of MusicXML data
-        // <opus> == root node for multi-movement/work organization of MusicXML data
-
-        if (std::regex_search(initial, std::regex("<(verovio-serialization)[\\s>]"))) {
-            return SERIALIZATION;
-        }
-        if (std::regex_search(initial, std::regex("<(mei|music|pages)[\\s>]"))) {
-            return MEI;
-        }
-        if (std::regex_search(initial, std::regex("<(!DOCTYPE )?(score-partwise|opus|score-timewise)[\\s>]"))) {
-            return musicxmlDefault;
-        }
-        if (std::regex_search(initial, std::regex("<(Piece xmlns=\"http://www.cmme.org\")[\\s>]"))) {
-            return CMME;
-        }
+        // Use the XML parser to identify the document element, including
+        // declarations, comments and internal subsets in the prolog.
+        pugi::xml_document document;
+        document.load_buffer(data.data(), data.size(), pugi::parse_minimal);
+        pugi::xml_node root = document.document_element();
+        const std::string name = root.name();
+        if (name == "verovio-serialization") return SERIALIZATION;
+        if (name == "mei" || name == "music" || name == "pages") return MEI;
+        if (name == "score-partwise" || name == "opus" || name == "score-timewise") return musicxmlDefault;
+        if (name == "Piece" && std::string(root.attribute("xmlns").value()) == "http://www.cmme.org") return CMME;
+        identified = false;
         LogWarning("Warning: Trying to load unknown XML data which cannot be identified.");
         return UNKNOWN;
     }
     if (initial.find("\n!!") != std::string::npos) {
         // Case where there are empty lines before content in Humdrum files.
+        identified = false;
         return HUMDRUM;
     }
     if (initial.find("\n**") != std::string::npos) {
         // Case where there are empty lines before content in Humdrum files.
+        identified = false;
         return HUMDRUM;
     }
     if (initial.find("\nCUT[") != std::string::npos) {
         // Title record for a melody in EsAC format.
+        identified = false;
         return ESAC;
     }
     // 17-may-2026 GABC auto-detection. A GABC file always carries a header block — a sequence of
@@ -306,12 +312,20 @@ FileFormat Toolkit::IdentifyInputFrom(const std::string &data)
     // marker because it cannot legally appear inside MEI, ABC (which starts with `X:`), or PAE.
     // We only look at the prefix to avoid scanning very large files.
     if (initial.find("\n%%") != std::string::npos || initial.compare(0, 3, "%%\n") == 0) {
+        identified = false;
         return GABC;
     }
 
+    identified = false;
     // Assume that the input is MEI if other input types were not detected.
     // This means that DARMS cannot be auto-detected.
     return MEI;
+}
+
+FileFormat Toolkit::IdentifyInputFrom(const std::string &data)
+{
+    bool identified = false;
+    return IdentifyInputFromData(data, identified);
 }
 
 void Toolkit::ResetMidiDoc()
@@ -657,8 +671,22 @@ bool Toolkit::LoadData(const std::string &data, bool resetLogBuffer)
 
     FileFormat inputFrom = m_options->GetInputFrom();
 
+    // Detect on the decoded input for every route. A fallback to MEI is not
+    // evidence of a format mismatch (for example, explicitly selected DARMS).
+    size_t first = 0;
+    if (data.compare(0, 3, "\xEF\xBB\xBF") == 0) first = 3;
+    while (first < data.size() && std::isspace(static_cast<unsigned char>(data[first]))) ++first;
+    const std::string_view detectionData(data.data() + first, data.size() - first);
+    bool identified = false;
+    FileFormat detected = IdentifyInputFromData(detectionData, identified);
     if (inputFrom == AUTO) {
-        inputFrom = IdentifyInputFrom(data);
+        inputFrom = detected;
+    }
+    else if (identified && detected != UNKNOWN && detected != inputFrom
+        && !((detected == MUSICXML || detected == MUSICXMLHUM) && (inputFrom == MUSICXML || inputFrom == MUSICXMLHUM))
+        && !(detected == MEI && inputFrom == MEIHUM)) {
+        LogError("The selected input format does not match the score format.");
+        return false;
     }
     if (inputFrom == ABC) {
 #ifndef NO_ABC_SUPPORT
