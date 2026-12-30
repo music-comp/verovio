@@ -682,9 +682,14 @@ bool Toolkit::LoadData(const std::string &data, bool resetLogBuffer)
     if (inputFrom == AUTO) {
         inputFrom = detected;
     }
-    else if (identified && detected != UNKNOWN && detected != inputFrom
-        && !((detected == MUSICXML || detected == MUSICXMLHUM) && (inputFrom == MUSICXML || inputFrom == MUSICXMLHUM))
-        && !(detected == MEI && inputFrom == MEIHUM)) {
+    // MusicXML must be XML even when the input has an ambiguous prefix such
+    // as an ABC comment or a Plaine & Easie directive. ReadMusicXml expects
+    // an XML root and cannot safely consume a non-XML document.
+    else if (((inputFrom == MUSICXML || inputFrom == MUSICXMLHUM) && (detectionData.empty() || detectionData[0] != '<'))
+        || (identified && detected != UNKNOWN && detected != inputFrom
+            && !((detected == MUSICXML || detected == MUSICXMLHUM)
+                && (inputFrom == MUSICXML || inputFrom == MUSICXMLHUM))
+            && !(detected == MEI && inputFrom == MEIHUM))) {
         LogError("The selected input format does not match the score format.");
         return false;
     }
